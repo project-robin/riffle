@@ -1,0 +1,7 @@
+{
+  "enabledPlugins": {
+    "superpowers@anthropic-plugin-directory": true,
+    "clay@claude-plugins-official": true,
+    "apollo@anthropic-plugin-directory": true
+  }
+}

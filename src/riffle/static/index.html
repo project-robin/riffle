@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riffle · cost ledger</title>
+<style>
+  :root {
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --line: #e6e6e6;
+    --bar: #257de0; --bar-track: #eef4fc; --good: #006c10; --bad: #b42324; --accent: #257de0;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --line: #2c2c2c;
+            --bar: #338ced; --bar-track: #1f2a38; --good: #0aac23; --bad: #eb6263; --accent: #338ced; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); }
+  main { max-width: 1120px; margin: 0 auto; padding: 32px 24px 64px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+  h2 { font-size: 14px; font-weight: 600; margin: 0 0 12px; }
+  .sub { color: var(--ink-2); font-size: 13px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 20px 0; }
+  .tile .label { color: var(--ink-2); font-size: 12px; }
+  .tile .value { font-size: 26px; font-weight: 600; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .tile .note { color: var(--ink-2); font-size: 12px; margin-top: 4px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+  .bars { display: flex; flex-direction: column; gap: 10px; position: relative; }
+  .row { display: grid; grid-template-columns: 76px 1fr 64px; align-items: center; gap: 10px; font-size: 13px; padding: 2px 0; }
+  .row .track { height: 12px; position: relative; }
+  .row .fill { height: 12px; background: var(--bar); border-radius: 0 4px 4px 0; min-width: 2px; }
+  .row .v { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .row:hover .fill { filter: brightness(1.12); }
+  .tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--surface); font-size: 12px;
+         padding: 6px 8px; border-radius: 6px; opacity: 0; transition: opacity .1s; white-space: nowrap; z-index: 5; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th { text-align: right; color: var(--ink-2); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { text-align: right; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  .order { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+  .chip { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
+  .arrow { color: var(--ink-2); }
+  form { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 8px; }
+  @media (max-width: 860px) { form { grid-template-columns: 1fr; } }
+  input, button { font: inherit; font-size: 13px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
+                  background: var(--surface); color: var(--ink); }
+  button { cursor: pointer; background: var(--accent); color: #fff; border-color: transparent; font-weight: 500; }
+  button.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+  pre { background: var(--page); border-radius: 8px; padding: 12px; font-size: 12px; overflow: auto; max-height: 260px; margin: 12px 0 0; }
+  .status-ok { color: var(--good); } .status-bad { color: var(--bad); }
+  .muted { color: var(--ink-2); }
+  section { margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Riffle · cost ledger</h1>
+      <div class="sub" id="meta">last 30 days</div>
+    </div>
+    <div style="display:flex; gap:8px">
+      <button class="ghost" id="refresh">Refresh</button>
+      <button class="ghost" id="setkey">API key</button>
+    </div>
+  </header>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>Cost per verified email, by provider</h2>
+      <div class="sub" style="margin:-6px 0 14px">Lower is better. The router calls the cheapest first.</div>
+      <div class="bars" id="bars"></div>
+    </div>
+    <div class="card">
+      <h2>Current waterfall order</h2>
+      <div class="order" id="order"></div>
+      <h2 style="margin-top:22px">Dead-letter queue</h2>
+      <div style="display:flex; align-items:center; gap:12px">
+        <span id="dlq" class="muted">-</span>
+        <button class="ghost" id="replay">Replay now</button>
+      </div>
+      <pre id="replayOut" hidden></pre>
+    </div>
+  </div>
+
+  <section class="card">
+    <h2>Provider ROI</h2>
+    <table id="roi"><thead><tr>
+      <th>Provider</th><th>Calls</th><th>Match rate</th><th>Verified rate</th><th>Spend</th><th>$ / verified</th><th>Avg position</th><th>p95 latency</th><th>Errors</th>
+    </tr></thead><tbody></tbody></table>
+  </section>
+
+  <section class="card">
+    <h2>Try a lead</h2>
+    <form id="try">
+      <input name="first_name" placeholder="First name" value="Ava" required>
+      <input name="last_name" placeholder="Last name" value="Patel" required>
+      <input name="company_domain" placeholder="Company domain" value="northlabs.example" required>
+      <button>Enrich</button>
+    </form>
+    <pre id="tryOut" hidden></pre>
+  </section>
+</main>
+<div class="tip" id="tip"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const key = () => localStorage.getItem("wf_key") || "";
+const usd = (v, d = 2) => v == null ? "–" : "$" + Number(v).toFixed(d);
+const pct = (v) => v == null ? "–" : (Number(v) * 100).toFixed(1) + "%";
+const num = (v) => v == null ? "–" : Intl.NumberFormat("en", { notation: Number(v) >= 10000 ? "compact" : "standard" }).format(v);
+const ms = (v) => v == null ? "–" : (v >= 1000 ? (v / 1000).toFixed(1) + " s" : Math.round(v) + " ms");
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { "X-API-Key": key(), "content-type": "application/json", ...(opts.headers || {}) } });
+  if (r.status === 401) { askKey(); throw new Error("unauthorised"); }
+  return r.json();
+}
+function askKey() {
+  const k = prompt("API key (RIFFLE_API_KEYS in .env)", key());
+  if (k !== null) { localStorage.setItem("wf_key", k.trim()); load(); }
+}
+
+function tiles(t, dlq) {
+  const items = [
+    ["Leads enriched", num(t.leads), `${num(t.verified)} verified · ${num(t.risky)} risky`],
+    ["Verified coverage", pct(t.verified_coverage), "share of leads with a deliverable email"],
+    ["Cost per verified lead", usd(t.usd_per_verified_lead, 4), "all provider + verifier spend"],
+    ["Spend", usd(t.spend_usd), "provider + verifier"],
+    ["Saved by cache", usd(t.cache_savings_usd), `${num(t.cache_hits)} cache hits`],
+    ["p95 time per lead", ms(t.p95_latency_ms), `p50 ${ms(t.p50_latency_ms)}`],
+  ];
+  $("tiles").innerHTML = items.map(([l, v, n]) =>
+    `<div class="card tile"><div class="label">${l}</div><div class="value">${v}</div><div class="note">${n}</div></div>`).join("");
+}
+
+function bars(providers) {
+  const rows = providers.filter(p => p.provider !== "input" && p.usd_per_verified != null);
+  const max = Math.max(...rows.map(p => p.usd_per_verified), 0.0001);
+  $("bars").innerHTML = rows.map(p =>
+    `<div class="row" data-tip="${p.provider}: ${usd(p.usd_per_verified, 4)} per verified · ${num(p.verified)} verified of ${num(p.calls)} calls">
+       <span>${p.provider}</span>
+       <div class="track"><div class="fill" style="width:${(p.usd_per_verified / max * 100).toFixed(1)}%"></div></div>
+       <span class="v">${usd(p.usd_per_verified, 4)}</span></div>`).join("") || `<span class="muted">No provider calls yet.</span>`;
+}
+
+function roi(providers) {
+  $("roi").querySelector("tbody").innerHTML = providers.map(p => `<tr>
+    <td>${p.provider}</td><td>${num(p.calls)}</td><td>${pct(p.match_rate)}</td><td>${pct(p.verified_rate)}</td>
+    <td>${usd(p.spend_usd)}</td><td>${usd(p.usd_per_verified, 4)}</td><td>${p.avg_position ?? "–"}</td>
+    <td>${ms(p.p95_latency_ms)}</td><td>${num(p.errors)}</td></tr>`).join("");
+}
+
+async function load() {
+  if (!key()) return askKey();
+  const m = await api("/api/v1/metrics");
+  tiles(m.totals, m.dlq_pending);
+  bars(m.providers);
+  roi(m.providers);
+  $("order").innerHTML = m.waterfall_order.map((p, i) =>
+    (i ? `<span class="arrow">→</span>` : "") + `<span class="chip">${i + 1}. ${p}</span>`).join("");
+  $("dlq").innerHTML = m.dlq_pending
+    ? `<span class="status-bad">● ${m.dlq_pending} pending</span>` : `<span class="status-ok">● empty</span>`;
+  $("meta").textContent = `last 30 days · updated ${new Date().toLocaleTimeString()}`;
+}
+
+$("bars").addEventListener("mousemove", (e) => {
+  const row = e.target.closest(".row"), tip = $("tip");
+  if (!row) { tip.style.opacity = 0; return; }
+  tip.textContent = row.dataset.tip; tip.style.opacity = 1;
+  tip.style.left = e.clientX + 12 + "px"; tip.style.top = e.clientY + 12 + "px";
+});
+$("bars").addEventListener("mouseleave", () => $("tip").style.opacity = 0);
+$("refresh").onclick = load;
+$("setkey").onclick = askKey;
+$("replay").onclick = async () => {
+  const out = await api("/api/v1/dlq/replay", { method: "POST" });
+  $("replayOut").hidden = false; $("replayOut").textContent = JSON.stringify(out, null, 2); load();
+};
+$("try").onsubmit = async (e) => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(e.target));
+  const out = await api("/api/v1/enrich", { method: "POST", body: JSON.stringify(body) });
+  $("tryOut").hidden = false; $("tryOut").textContent = JSON.stringify(out, null, 2); load();
+};
+load();
+setInterval(() => key() && load(), 15000);
+</script>
+</body>
+</html>

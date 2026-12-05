@@ -1,0 +1,48 @@
+# Provider catalogue. The waterfall ORDER is computed at runtime (see `order` below).
+#
+# usd_per_call   what one billable lookup costs you. Defaults are rough list-price
+#                assumptions, not quotes. Put your contract price here.
+# charge_on      "match" = billed only when an email comes back (Apollo, Prospeo, Hunter
+#                all bill this way), "call" = billed on every request.
+# prior_verified_rate
+#                your starting guess for "share of calls that end in a verified email".
+#                The router blends it with the real ledger (provider_calls) as data comes in.
+# rate           token bucket per provider: burst capacity + steady refill per second.
+# mock           used only when PROVIDER_MODE=mock (benchmarks, tests, demos without keys).
+#                hit_rate = share of leads the provider returns an email for,
+#                valid_rate = share of returned emails that pass verification.
+
+order: auto          # auto = cheapest expected cost per VERIFIED email first; or a list, e.g. [apollo, prospeo, hunter, pattern]
+ledger_prior_weight: 50   # how many real calls the prior is "worth" before the ledger dominates
+call_overhead_usd: 0.001  # price of one call's time; makes a provider that bills only on match but never matches sink
+correlation: 0.35         # mock only: how much provider coverage overlaps (0 = independent, 1 = identical)
+
+providers:
+  pattern:                # name+domain pattern guess, checked by SMTP probe / verifier API
+    usd_per_call: 0.006   # ~2 verifier checks per lead
+    charge_on: call
+    prior_verified_rate: 0.25
+    rate: {capacity: 20, refill_per_sec: 10}
+    mock: {hit_rate: 0.35, valid_rate: 0.80, latency_ms: 700}   # misses on catch-all domains come back "risky"
+  prospeo:
+    usd_per_call: 0.020
+    charge_on: match
+    prior_verified_rate: 0.45
+    rate: {capacity: 10, refill_per_sec: 5}
+    mock: {hit_rate: 0.55, valid_rate: 0.92, latency_ms: 450}
+  hunter:
+    usd_per_call: 0.030
+    charge_on: match
+    prior_verified_rate: 0.40
+    rate: {capacity: 15, refill_per_sec: 10}   # docs: 15 req/s, 500 req/min
+    mock: {hit_rate: 0.45, valid_rate: 0.90, latency_ms: 600}
+  apollo:
+    usd_per_call: 0.030
+    charge_on: match
+    prior_verified_rate: 0.50
+    rate: {capacity: 10, refill_per_sec: 3}
+    mock: {hit_rate: 0.66, valid_rate: 0.88, latency_ms: 350}
+
+verifier:
+  usd_per_check: 0.003    # MillionVerifier-class pricing; SMTP probe / MX-only = 0
+  mock: {latency_ms: 120}
