@@ -28,4 +28,4 @@ replay:        ## replay the dead-letter queue through the running server
 	uv run riffle replay-dlq
 
 psql:
-	docker exec -it waterfall-postgres psql -U waterfall -d waterfall
+	docker exec -it riffle-postgres psql -U riffle -d riffle

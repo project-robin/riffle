@@ -1,23 +1,26 @@
+name: riffle
+
 services:
   postgres:
     image: postgres:17-alpine
-    container_name: waterfall-postgres
+    container_name: riffle-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: waterfall
-      POSTGRES_PASSWORD: waterfall
-      POSTGRES_DB: waterfall
+      POSTGRES_USER: riffle
+      POSTGRES_PASSWORD: riffle
+      POSTGRES_DB: riffle
     ports:
       - "5434:5432"
     volumes:
-      - waterfall_pgdata:/var/lib/postgresql/data
+      - riffle_pgdata:/var/lib/postgresql/data
     command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=60"]
     mem_limit: 256m
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U waterfall -d waterfall"]
+      test: ["CMD-SHELL", "pg_isready -U riffle -d riffle"]
       interval: 3s
       timeout: 3s
       retries: 20
 
 volumes:
-  waterfall_pgdata:
+  riffle_pgdata:
+    name: riffle_pgdata
